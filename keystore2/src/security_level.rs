@@ -802,11 +802,24 @@ impl KeystoreSecurityLevel {
                     result
                 })
             }
-            None => self.generate_key_and_retry_on_att_id_mismatch(&params, None).context(ks_err!(
-                "While generating without a provided \
-                 attestation key and params: {:?}.",
-                log_security_safe_params(&params)
-            )),
+            None => self
+                .generate_key_and_retry_on_att_id_mismatch(&params, None)
+                .map_err(|e| match e {
+                    Error::Km(ErrorCode::ATTESTATION_KEYS_NOT_PROVISIONED)
+                        if self.security_level == SecurityLevel::STRONGBOX =>
+                    {
+                        log::warn!(
+                            "StrongBox has no attestation keys; reporting StrongBox unavailable"
+                        );
+                        Error::Km(ErrorCode::HARDWARE_TYPE_UNAVAILABLE)
+                    }
+                    e => e,
+                })
+                .context(ks_err!(
+                    "While generating without a provided \
+                     attestation key and params: {:?}.",
+                    log_security_safe_params(&params)
+                )),
         }
         .context(ks_err!())?;
 
